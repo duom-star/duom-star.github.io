@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Duom-star</title>
+<script src="https://unpkg.com/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f0f0f; color: #e5e5e5; height: 100vh; overflow: hidden; }
+
+  /* ===== Экран входа ===== */
+  #loginScreen {
+    position: fixed; inset: 0;
+    background: #0f0f0f;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 1000;
+  }
+  .login-box {
+    background: #1a1a1a;
+    border: 1px solid #2a2a2a;
+    border-radius: 16px;
+    padding: 40px;
+    width: 360px;
+    text-align: center;
+  }
+  .login-box h1 { font-size: 28px; margin-bottom: 8px; }
+  .login-box p { color: #888; font-size: 14px; margin-bottom: 24px; }
+  .login-box input {
+    width: 100%;
+    padding: 12px 16px;
+    background: #0f0f0f;
+    border: 1px solid #2a2a2a;
+    border-radius: 8px;
+    color: #e5e5e5;
+    font-size: 15px;
+    outline: none;
+    margin-bottom: 16px;
+  }
+  .login-box input:focus { border-color: #2563eb; }
+  .login-box button {
+    width: 100%;
+    padding: 12px;
+    background: #2563eb;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 15px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .login-box button:hover { background: #1d4ed8; }
+  .login-error { color: #ef4444; font-size: 13px; margin-top: 8px; min-height: 18px; }
+
+  /* ===== Основной интерфейс ===== */
+  #app { display: none; height: 100vh; flex-direction: column; }
+  #app.visible { display: flex; }
+
+  .header {
+    padding: 16px 24px;
+    border-bottom: 1px solid #2a2a2a;
+    display: flex; align-items: center; justify-content: space-between;
+    background: #0f0f0f;
+  }
+  .header-title { font-size: 16px; font-weight: 600; }
+  .header-right { display: flex; gap: 12px; align-items: center; }
+  .queue-status { font-size: 13px; padding: 6px 12px; border-radius: 6px; background: #1a1a1a; }
+  .queue-status.free { color: #4ade80; }
+  .queue-status.busy { color: #fbbf24; }
+  .logout-btn {
+    background: transparent; border: 1px solid #2a2a2a; color: #888;
+    padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 13px;
+  }
+  .logout-btn:hover { background: #2a2a2a; color: #e5e5e5; }
+
+  .chat-container {
+    flex: 1; overflow-y: auto; padding: 24px;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .message { display: flex; gap: 12px; max-width: 80%; }
+  .message.user { align-self: flex-end; flex-direction: row-reverse; }
+  .message.bot { align-self: flex-start; }
+  .message-content {
+    padding: 12px 16px; border-radius: 12px;
+    font-size: 15px; line-height: 1.6; white-space: pre-wrap; word-wrap: break-word;
+  }
+  .message.user .message-content { background: #2563eb; color: #fff; }
+  .message.bot .message-content { background: #2a2a2a; color: #e5e5e5; }
+  .message img { max-width: 100%; border-radius: 8px; margin-bottom: 8px; }
+  .message-time { font-size: 11px; color: #666; margin-top: 4px; }
+  .message.user .message-time { text-align: right; }
+
+  .input-container { padding: 16px 24px; border-top: 1px solid #2a2a2a; background: #0f0f0f; }
+  .input-wrapper {
+    display: flex; gap: 8px; align-items: flex-end;
+    background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 12px; padding: 12px;
+  }
+  .input-wrapper:focus-within { border-color: #3a3a3a; }
+  .input-field {
+    flex: 1; background: transparent; border: none; color: #e5e5e5;
+    font-size: 15px; resize: none; outline: none; font-family: inherit;
+    min-height: 24px; max-height: 200px;
+  }
+  .input-field::placeholder { color: #666; }
+  .input-btn {
+    background: transparent; border: none; color: #888;
+    cursor: pointer; padding: 8px; border-radius: 6px; transition: all 0.2s;
+  }
+  .input-btn:hover { background: #2a2a2a; color: #e5e5e5; }
+  .input-btn.send { background: #2563eb; color: #fff; }
+  .input-btn.send:hover { background: #1d4ed8; }
+  .input-btn.send:disabled { background: #3a3a3a; cursor: not-allowed; }
+  .input-actions { display: flex; gap: 8px; margin-top: 8px; }
+  .action-btn {
+    padding: 6px 12px; background: #1a1a1a; border: 1px solid #2a2a2a;
+    border-radius: 6px; color: #888; font-size: 12px; cursor: pointer;
+    display: flex; align-items: center; gap: 6px; transition: all 0.2s;
+  }
+  .action-btn:hover { background: #2a2a2a; color: #e5e5e5; }
+
+  .welcome { text-align: center; padding: 48px 24px; color: #666; }
+  .welcome h1 { font-size: 32px; margin-bottom: 16px; color: #e5e5e5; }
+
+  .typing { display: flex; gap: 4px; padding: 12px 16px; background: #2a2a2a; border-radius: 12px; width: fit-content; }
+  .typing span { width: 8px; height: 8px; background: #666; border-radius: 50%; animation: typing 1.4s infinite; }
+  .typing span:nth-child(2) { animation-delay: 0.2s; }
+  .typing span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes typing { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-10px); } }
+
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #3a3a3a; }
+</style>
+</head>
+<body>
+
+<!-- Экран входа -->
+<div id="loginScreen">
+  <div class="login-box">
+    <h1>🫂 Душевный друг</h1>
+    <p>Введите пароль для входа</p>
+    <input type="password" id="passwordInput" placeholder="Пароль" autofocus>
+    <button onclick="tryLogin()">Войти</button>
+    <div class="login-error" id="loginError"></div>
+  </div>
+</div>
+
+<!-- Основное приложение -->
+<div id="app">
+  <div class="header">
+    <div class="header-title">🫂 Душевный друг</div>
+    <div class="header-right">
+      <div class="queue-status free" id="queueStatus">✅ Свободно</div>
+      <button class="logout-btn" onclick="logout()">Выйти</button>
+    </div>
+  </div>
+
+  <div class="chat-container" id="chatContainer">
+    <div class="welcome">
+      <h1>🫂 Привет!</h1>
+      <p>Я твой душевный друг. Расскажи, как дела?<br>Можешь отправить картинку — я распознаю текст.</p>
+    </div>
+  </div>
+
+  <div class="input-container">
+    <div class="input-wrapper">
+      <textarea class="input-field" id="inputField" placeholder="Сообщение..." rows="1"></textarea>
+      <button class="input-btn" onclick="document.getElementById('fileInput').click()" title="Картинка">📎</button>
+      <button class="input-btn send" id="sendBtn" onclick="sendMessage()" title="Отправить">↑</button>
+    </div>
+    <div class="input-actions">
+      <button class="action-btn" onclick="document.getElementById('fileInput').click()">📷 Картинка</button>
+      <button class="action-btn" onclick="clearChat()">🗑 Очистить чат</button>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" style="display:none" onchange="handleFile(this)">
+  </div>
+</div>
+
+<script>
+// ===== НАСТРОЙКИ =====
+const PASSWORD = "KkMihRA372";           // пароль для входа
+const HF_TOKEN = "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";  // токен HF (Read)
+const MODEL_ID = "duom-star/duom-star";
+const API_URL = "https://router.huggingface.co/v1/chat/completions";
+const SYSTEM = "Ты — тёплый, внимательный и искренний друг. Отвечай по-русски, коротко и по делу.";
+
+// ===== ЛОГИН =====
+function tryLogin() {
+  const input = document.getElementById('passwordInput');
+  const err = document.getElementById('loginError');
+  if (input.value === PASSWORD) {
+    sessionStorage.setItem('soul_logged', '1');
+    showApp();
+  } else {
+    err.textContent = 'Неверный пароль';
+    input.value = '';
+    input.focus();
+  }
+}
+
+function logout() {
+  sessionStorage.removeItem('soul_logged');
+  location.reload();
+}
+
+function showApp() {
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('app').classList.add('visible');
+  loadHistory();
+}
+
+// Авто-вход если уже залогинен в этой сессии
+if (sessionStorage.getItem('soul_logged') === '1') {
+  showApp();
+}
+
+document.getElementById('passwordInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') tryLogin();
+});
+
+// ===== ЧАТ =====
+let history = [];
+
+function saveHistory() {
+  localStorage.setItem('soul_history', JSON.stringify(history.slice(-50)));
+}
+
+function loadHistory() {
+  const saved = localStorage.getItem('soul_history');
+  if (saved) {
+    try {
+      history = JSON.parse(saved);
+      const container = document.getElementById('chatContainer');
+      container.innerHTML = '';
+      history.forEach(m => addMsg(m.role, m.content, m.file, false));
+    } catch(e) { history = []; }
+  }
+}
+
+function addMsg(role, content, fileUrl = null, save = true) {
+  const container = document.getElementById('chatContainer');
+  const welcome = container.querySelector('.welcome');
+  if (welcome) welcome.remove();
+
+  const msg = document.createElement('div');
+  msg.className = `message ${role}`;
+
+  const contentDiv = document.createElement('div');
+  contentDiv.className = 'message-content';
+
+  if (fileUrl) {
+    const img = document.createElement('img');
+    img.src = fileUrl;
+    contentDiv.appendChild(img);
+  }
+  contentDiv.appendChild(document.createTextNode(content));
+  msg.appendChild(contentDiv);
+
+  const timeDiv = document.createElement('div');
+  timeDiv.className = 'message-time';
+  timeDiv.textContent = new Date().toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'});
+  msg.appendChild(timeDiv);
+
+  container.appendChild(msg);
+  container.scrollTop = container.scrollHeight;
+
+  if (save) {
+    history.push({role, content, file: fileUrl || null});
+    saveHistory();
+  }
+}
+
+function addTyping() {
+  const container = document.getElementById('chatContainer');
+  const typing = document.createElement('div');
+  typing.className = 'message bot';
+  typing.id = 'typingIndicator';
+  typing.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>';
+  container.appendChild(typing);
+  container.scrollTop = container.scrollHeight;
+}
+
+function removeTyping() {
+  const t = document.getElementById('typingIndicator');
+  if (t) t.remove();
+}
+
+async function sendMessage(text = null) {
+  const input = document.getElementById('inputField');
+  const message = text || input.value.trim();
+  if (!message) return;
+  if (!text) input.value = '';
+  input.style.height = 'auto';
+
+  addMsg('user', message);
+  addTyping();
+  document.getElementById('sendBtn').disabled = true;
+
+  try {
+    const messages = [
+      {role: 'system', content: SYSTEM},
+      ...history.filter(m => m.role !== 'file').slice(-10).map(m => ({role: m.role, content: m.content}))
+    ];
+
+    const response = await fetch(API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${HF_TOKEN}`
+      },
+      body: JSON.stringify({
+        model: MODEL_ID,
+        messages: messages,
+        max_tokens: 2048,
+        temperature: 0.8,
+        top_p: 0.9,
+        stream: false
+      })
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`HTTP ${response.status}: ${errText.slice(0, 200)}`);
+    }
+
+    const data = await response.json();
+    const reply = data.choices?.[0]?.message?.content || 'Не удалось получить ответ';
+
+    removeTyping();
+    addMsg('bot', reply);
+  } catch(e) {
+    removeTyping();
+    addMsg('bot', `⚠️ Ошибка: ${e.message}`);
+  } finally {
+    document.getElementById('sendBtn').disabled = false;
+  }
+}
+
+async function handleFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+
+  const url = URL.createObjectURL(file);
+  addMsg('user', '[Картинка отправлена]', url);
+  addTyping();
+
+  try {
+    const result = await Tesseract.recognize(file, 'rus+eng');
+    const text = result.data.text.trim();
+    removeTyping();
+    addMsg('bot', `📝 Распознано: ${text || '(текст не найден)'}`);
+
+    if (text) {
+      await sendMessage(text);
+    }
+  } catch(e) {
+    removeTyping();
+    addMsg('bot', `⚠️ OCR ошибка: ${e.message}`);
+  }
+  input.value = '';
+}
+
+function clearChat() {
+  if (confirm('Очистить историю чата?')) {
+    history = [];
+    localStorage.removeItem('soul_history');
+    document.getElementById('chatContainer').innerHTML = `
+      <div class="welcome">
+        <h1>🫂 Привет!</h1>
+        <p>История очищена. Расскажи, как дела?</p>
+      </div>`;
+  }
+}
+
+// Auto-resize textarea
+document.getElementById('inputField').addEventListener('input', function() {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 200) + 'px';
+});
+
+document.getElementById('inputField').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+</script>
+</body>
+</html>
